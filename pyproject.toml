@@ -1,0 +1,37 @@
+[project]
+name = "youtubereelser"
+version = "0.1.0"
+description = "YouTube 롱폼에서 agy 추천 구간을 골라 9:16 쇼츠/릴스로 인코딩하는 로컬 웹앱"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "yt-dlp[default,curl-cffi]>=2025.11.12",
+    "pillow>=11",
+    "pydantic>=2.9",
+    "fonttools>=4.50",
+]
+
+[project.optional-dependencies]
+asr = ["mlx-whisper>=0.4"]
+
+[project.scripts]
+reelser = "reelser.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["reelser"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: 실제 네트워크나 agy를 쓰는 느린 테스트",
+]
+addopts = "-m 'not slow'"
