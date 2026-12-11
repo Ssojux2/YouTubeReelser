@@ -6,8 +6,10 @@ import re
 import subprocess
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -17,6 +19,33 @@ from .models import AnalyzeOptions, RenderSpec
 
 app = FastAPI(title="YouTubeReelser")
 store: JobStore | None = None
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _hostname(host_header: str) -> str:
+    """'127.0.0.1:8765' → '127.0.0.1', '[::1]:8765' → '::1'"""
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else h
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    """이 컴퓨터의 브라우저에서 온 요청만 받는다.
+
+    - Host가 허용 목록에 없으면 거절한다 (DNS 리바인딩 차단).
+    - 상태를 바꾸는 요청(POST·DELETE 등)은 Origin이 같은 주소일 때만 받는다 (다른 사이트의 요청 위조 차단).
+    """
+    host = request.headers.get("host", "")
+    if config.ALLOWED_HOSTS is not None and _hostname(host) not in config.ALLOWED_HOSTS:
+        return PlainTextResponse("허용되지 않은 주소로 들어온 요청입니다.", status_code=403)
+    origin = request.headers.get("origin")
+    if request.method not in SAFE_METHODS and origin is not None:
+        if urlsplit(origin).netloc.lower() != host.lower():
+            return PlainTextResponse("다른 사이트에서 보낸 요청은 받지 않습니다.", status_code=403)
+    return await call_next(request)
 
 
 def get_store() -> JobStore:

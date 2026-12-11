@@ -7,6 +7,7 @@ import re
 import shutil
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import parse_qs, urlsplit
 
 import yt_dlp
 
@@ -15,7 +16,10 @@ from .models import Chapter, VideoMeta
 
 ProgressCb = Callable[[float, str], None]
 
-_YT_ID = re.compile(r"(?:v=|youtu\.be/|shorts/|live/|embed/)([A-Za-z0-9_-]{11})")
+_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
+             "youtube-nocookie.com", "www.youtube-nocookie.com"}
+_PATH_KINDS = {"shorts", "live", "embed", "v"}
 
 
 class YoutubeError(RuntimeError):
@@ -23,12 +27,42 @@ class YoutubeError(RuntimeError):
 
 
 def video_id_from_url(url: str) -> str | None:
-    m = _YT_ID.search(url)
-    if m:
-        return m.group(1)
-    if re.fullmatch(r"[A-Za-z0-9_-]{11}", url.strip()):
-        return url.strip()
-    return None
+    """YouTube 주소(또는 영상 ID)에서 11자 영상 ID를 꺼낸다. YouTube 주소가 아니면 None.
+
+    호스트를 정확히 확인하므로 'https://evil.example/?v=...' 같은 주소는 받지 않는다.
+    """
+    url = url.strip()
+    if _ID.fullmatch(url):
+        return url
+    if "://" not in url:
+        url = "https://" + url
+    try:
+        u = urlsplit(url)
+        host = (u.hostname or "").lower()
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https"):
+        return None
+    if host == "youtu.be":
+        cand = u.path.strip("/").split("/")[0]
+    elif host in _YT_HOSTS:
+        parts = u.path.strip("/").split("/")
+        if parts == ["watch"]:
+            cand = (parse_qs(u.query).get("v") or [""])[0]
+        elif len(parts) >= 2 and parts[0] in _PATH_KINDS:
+            cand = parts[1]
+        else:
+            return None
+    else:
+        return None
+    return cand if _ID.fullmatch(cand) else None
+
+
+def canonical_url(video_id: str) -> str:
+    """yt-dlp에는 사용자가 넣은 문자열 대신 ID로 다시 만든 주소만 넘긴다."""
+    if not _ID.fullmatch(video_id):
+        raise YoutubeError("올바른 YouTube 영상 ID가 아닙니다")
+    return f"https://www.youtube.com/watch?v={video_id}"
 
 
 def _base_opts() -> dict[str, Any]:

@@ -38,7 +38,7 @@ def client(tmp_path, monkeypatch):
         Segment(start=8, end=12, text="두 번째는 자막입니다"),
     ])
     (d / "transcript.json").write_text(tr.model_dump_json())
-    return TestClient(server.app)
+    return TestClient(server.app, base_url="http://127.0.0.1:8765")
 
 
 def test_health_and_fonts(client):
@@ -132,3 +132,24 @@ def test_concurrent_saves_do_not_race(tmp_path):
         t.join()
     assert not errors
     assert Job.model_validate_json((store.dir(VID) / "job.json").read_text()).id == VID
+
+
+def test_rejects_foreign_host_header(client):
+    # DNS 리바인딩: 공격 사이트 도메인이 127.0.0.1을 가리켜도 Host 헤더는 그 도메인이다
+    r = client.get("/api/jobs", headers={"host": "evil.example:8765"})
+    assert r.status_code == 403
+    assert client.get("/api/jobs", headers={"host": "localhost:8765"}).status_code == 200
+
+
+def test_rejects_cross_site_writes(client):
+    r = client.delete(f"/api/jobs/{VID}", headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = client.post(f"/api/jobs/{VID}/retry", headers={"origin": "null"})
+    assert r.status_code == 403
+    assert client.get(f"/api/jobs/{VID}").status_code == 200  # 지워지지 않았다
+
+
+def test_same_origin_writes_still_work(client):
+    r = client.post(f"/api/jobs/{VID}/layers", json={"start": 1, "end": 4},
+                    headers={"origin": "http://127.0.0.1:8765"})
+    assert r.status_code == 200

@@ -102,6 +102,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if port != args.port:
         print(f"{args.port}번 포트를 다른 프로그램이 쓰고 있어 {port}번으로 엽니다.")
+    if _probe_host(args.host) not in ("127.0.0.1", "localhost", "::1"):
+        if config.ALLOWED_HOSTS is not None and "REELSER_ALLOWED_HOSTS" not in os.environ:
+            config.ALLOWED_HOSTS = None  # 직접 다른 주소로 열었으니 그 주소로 들어오는 요청도 받는다
+        print("! 이 컴퓨터 밖에서도 접속할 수 있게 열었습니다. 같은 네트워크의 누구나 작업을 만들고 지울 수 있습니다.")
 
     import uvicorn
 

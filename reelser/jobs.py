@@ -155,7 +155,7 @@ class JobStore:
         with self._lock:
             job = self._jobs.get(vid)
             if job is None:
-                job = Job(id=vid, url=url, options=options)
+                job = Job(id=vid, url=youtube.canonical_url(vid), options=options)
                 self._jobs[vid] = job
             else:
                 job.options = options
@@ -236,8 +236,9 @@ class JobStore:
     # ------------------------------------------------------------ 단계
 
     def _step_metadata(self, job: Job) -> None:
-        info = youtube.fetch_info(job.url)
-        job.meta = youtube.meta_from_info(info, job.url)
+        url = youtube.canonical_url(job.id)
+        info = youtube.fetch_info(url)
+        job.meta = youtube.meta_from_info(info, url)
         track = youtube.pick_subtitle_track(info)
         (self.dir(job.id) / "subtitle_track.json").write_text(json.dumps(track))
         self._set(job, "metadata", message=job.meta.title)
@@ -268,7 +269,7 @@ class JobStore:
                     + ". 음성 인식을 쓰려면 `uv sync --extra asr`로 mlx-whisper를 설치하고 다시 시도하세요."
                 )
             audio = youtube.download_audio(
-                job.url, d / "audio",
+                youtube.canonical_url(job.id), d / "audio",
                 lambda p, m: self._set(job, "transcript", progress=p * 0.3, message=f"오디오 받는 중 {m}", force=False),
             )
             self._set(job, "transcript", progress=0.3, message="음성 인식 중 (몇 분 걸릴 수 있습니다)")
@@ -291,7 +292,7 @@ class JobStore:
         if out.exists() and out.stat().st_size > 0:
             return
         youtube.download_video(
-            job.url, out,
+            youtube.canonical_url(job.id), out,
             lambda p, m: self._set(job, "download", progress=p, message=m, force=False),
         )
         info = render.probe(out)

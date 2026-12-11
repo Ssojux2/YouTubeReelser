@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from reelser.models import Segment, Word
 from reelser.transcript import clean_caption_text, display_len, make_captions, parse_json3
 from reelser.youtube import pick_subtitle_track, video_id_from_url
@@ -88,6 +90,29 @@ def test_video_id_from_url():
     assert video_id_from_url("https://youtu.be/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
     assert video_id_from_url("https://www.youtube.com/shorts/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
     assert video_id_from_url("not a url") is None
+    assert video_id_from_url("youtu.be/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert video_id_from_url("https://m.youtube.com/watch?v=dQw4w9WgXcQ&feature=share") == "dQw4w9WgXcQ"
+    assert video_id_from_url("dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+
+
+def test_video_id_rejects_non_youtube_hosts():
+    for bad in [
+        "https://evil.example/watch?v=dQw4w9WgXcQ",  # 다른 호스트
+        "http://169.254.169.254/latest?v=dQw4w9WgXcQ",  # 내부 주소
+        "https://www.youtube.com@evil.example/watch?v=dQw4w9WgXcQ",  # 사용자 정보로 속이기
+        "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+        "file:///etc/passwd?v=dQw4w9WgXcQ",
+        "javascript:alert(1)//youtu.be/dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=short",
+    ]:
+        assert video_id_from_url(bad) is None, bad
+
+
+def test_canonical_url_is_built_from_id_only():
+    from reelser.youtube import YoutubeError, canonical_url
+    assert canonical_url("dQw4w9WgXcQ") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    with pytest.raises(YoutubeError):
+        canonical_url("../../etc/x")
 
 
 def test_word_model_roundtrip():

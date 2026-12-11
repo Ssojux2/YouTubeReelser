@@ -34,3 +34,8 @@ VIDEO_ENCODER = os.environ.get("REELSER_ENCODER", "auto")
 
 HOST = os.environ.get("REELSER_HOST", "127.0.0.1")
 PORT = int(os.environ.get("REELSER_PORT", "8765"))
+
+# 받아 줄 Host 헤더. 다른 사이트가 DNS 리바인딩으로 이 로컬 서버를 부르지 못하게 한다.
+# REELSER_ALLOWED_HOSTS="*"면 검사하지 않는다 (같은 네트워크에 열 때).
+_hosts = os.environ.get("REELSER_ALLOWED_HOSTS", "127.0.0.1,localhost,::1")
+ALLOWED_HOSTS: set[str] | None = None if _hosts.strip() == "*" else {h.strip().lower() for h in _hosts.split(",") if h.strip()}
